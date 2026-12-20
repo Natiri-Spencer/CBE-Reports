@@ -18,7 +18,8 @@ from app.models.fee import Fee
 from app.models.learner import Learner
 from app.models.marks import Marks
 from app.routes.fees import FeeRecord
-from app.utils.academic_calendar import TERM_SCHEDULE, current_academic_period
+from app.utils.academic_calendar import current_academic_period
+from app.services.academic_calendar import term_schedule
 
 router = APIRouter()
 
@@ -70,8 +71,8 @@ class LearnerReport(BaseModel):
     fees: FeeRecord | None
 
 
-def requested_academic_period(academic_year, term):
-    current_year, current_term = current_academic_period()
+def requested_academic_period(academic_year, term, db):
+    current_year, current_term = current_academic_period(db=db)
     term = current_term if term is None else term
     academic_year = (0 if term == 0 else current_year) if academic_year is None else academic_year
     if not ((academic_year == 0 and term == 0) or (2000 <= academic_year <= 2200 and 1 <= term <= 3)):
@@ -95,7 +96,7 @@ def report_entry(fee, marks):
 def school_dashboard(academic_year: int | None = None, term: int | None = None,
     limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0), export: str | None = Query(None, pattern="^(csv|pdf)$"),
     db: Session = Depends(get_db), _admin=Depends(admin_only)):
-    year, term = requested_academic_period(academic_year, term)
+    year, term = requested_academic_period(academic_year, term, db)
     query = period_fees(db, year, term)
     total = query.count()
     grade_summaries = {}
@@ -113,21 +114,22 @@ def school_dashboard(academic_year: int | None = None, term: int | None = None,
     if export == "csv":
         output = StringIO()
         writer = csv.writer(output)
-        writer.writerow(["Learner ID", "Learner Name", "Class", "Academic Year", "Term", "Total Marks", "Average", "Status", "Rank", "Total Required", "Total Paid", "Total Balance"])
+        writer.writerow(["Learner ID", "Learner Name", "Class", "Academic Year", "Term", "Total Required", "Total Paid", "Total Balance"])
         for fee, mark in ordered.yield_per(200):
             writer.writerow([fee.learner_id, fee.learner_name, fee.grade, year, term,
-                mark.total if mark else None, mark.average if mark else None, mark.status if mark else None,
-                mark.rank if mark else None, fee.total_required, fee.total_paid, fee.total_balance])
+                fee.total_required, fee.total_paid, fee.total_balance])
         return Response(output.getvalue(), media_type="text/csv", headers={"Content-Disposition": 'attachment; filename="dashboard.csv"'})
     if export == "pdf":
         buffer = BytesIO()
         pdf = canvas.Canvas(buffer, pagesize=A4)
         y = A4[1] - 50
         pdf.setFont("Helvetica-Bold", 14)
-        pdf.drawString(50, y, f"School Dashboard Report - {year} Term {term}")
+        pdf.drawString(50, y, f"School Fees Summary - {year} Term {term}")
         y -= 30
         pdf.setFont("Helvetica", 10)
         for label, value in summary.model_dump().items():
+            if label == "average_school_score":
+                continue
             pdf.drawString(50, y, f"{label.replace('_', ' ').title()}: {value if value is not None else 'Unavailable'}")
             y -= 16
         for grade, values in grade_summaries.items():
@@ -139,6 +141,8 @@ def school_dashboard(academic_year: int | None = None, term: int | None = None,
             pdf.drawString(50, y, f"Class: {grade}")
             pdf.setFont("Helvetica", 10)
             for label, value in values.model_dump().items():
+                if label == "average_class_score":
+                    continue
                 y -= 16
                 pdf.drawString(60, y, f"{label.replace('_', ' ').title()}: {value if value is not None else 'Unavailable'}")
         pdf.save()
@@ -148,7 +152,7 @@ def school_dashboard(academic_year: int | None = None, term: int | None = None,
     for item in items:
         grades.setdefault(item.grade, []).append(item)
     return DashboardReport(academic_year=year, term=term,
-        term_schedule=next((row for row in TERM_SCHEDULE if row["term"] == term), None),
+        term_schedule=next((row for row in term_schedule(db, year) if row["term"] == term), None),
         items=items, total=total, limit=limit, offset=offset, grades=grades,
         grade_summaries=grade_summaries, school_summary=summary)
 
@@ -173,7 +177,7 @@ def learner_records(db, learner_id, year, term, class_name):
 @router.get("/learner/{learner_id}", response_model=LearnerReport, operation_id="get_learner_report")
 def learner_report(learner_id: UUID, academic_year: int | None = None, term: int | None = None, class_name: str | None = None,
                    db: Session = Depends(get_db), _admin=Depends(admin_only)):
-    year, term = requested_academic_period(academic_year, term)
+    year, term = requested_academic_period(academic_year, term, db)
     learner, mark, fee = learner_records(db, learner_id, year, term, class_name)
     return LearnerReport(learner_id=learner.id, learner_name=learner.name,
         class_name=mark.class_name if mark else fee.grade if fee else class_name,
@@ -185,7 +189,7 @@ def learner_report(learner_id: UUID, academic_year: int | None = None, term: int
             responses={200: {"content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}}})
 def learner_report_pdf(learner_id: UUID, academic_year: int | None = None, term: int | None = None, class_name: str | None = None,
                        db: Session = Depends(get_db), _admin=Depends(admin_only)):
-    year, term = requested_academic_period(academic_year, term)
+    year, term = requested_academic_period(academic_year, term, db)
     learner, mark, fee = learner_records(db, learner_id, year, term, class_name)
     buffer = BytesIO()
     pdf = canvas.Canvas(buffer, pagesize=A4)

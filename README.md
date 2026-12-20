@@ -24,6 +24,43 @@ python -m uvicorn app.main:app --reload --env-file .env --no-access-log --no-pro
 Set `INITIAL_ADMIN_USERNAME` and `INITIAL_ADMIN_PASSWORD` before running
 `init_db.py` to create the first administrator (password: at least twelve characters). Public signup requests a teacher account; an administrator must approve access.
 
+## Students, Academics and Finance
+
+The administrator **Students** menu opens registration-only Grade 7, Grade 8 and
+Grade 9 pages. **Academics** displays teachers' saved subject marks through
+`GET /marks?grade=7` (also 8 or 9), with year/term filtering and server pagination.
+Grade filtering recognizes `7`, `Grade 7` and `Grade7` labels before pagination.
+**Finance** contains fee management and separate `/admin/finance/grade-7` views
+(also 8 or 9), with year/term selection, payments, history, statements and editing.
+Finance PDF/CSV summaries contain fee information, without academic scores.
+`GET /fees?grade=7` (also 8 or 9) remains administrator-only and recognizes
+numeric grades and equivalent `Grade 7`/`Grade7` labels. Without `grade`, the
+existing finance view continues to list all grades. No database migration is
+required for this page separation and optional marks filter.
+
+## Academic calendars
+
+Administrators can manage a separate calendar for each year from **Finance →
+Academic calendar and reporting period**. Choose a year and select **Add calendar**
+or **Edit calendar**. Set opening/closing dates, school weeks, holiday weeks and
+holiday labels for Terms 1–3, then save. Cancel editing before switching years.
+School weeks (1–20) and holiday weeks (0–16) are independently editable whole-number
+planning totals; they are not calculated or restricted by the date range.
+Unsaved years display an explicitly labelled default template; dates are never
+invented or automatically saved. Legacy fee records remain independent of calendars.
+
+Calendar writes require administrator authentication and an `Idempotency-Key`.
+The returned revision prevents a stale edit from overwriting a newer calendar
+(409: reload before editing again). Dates must be within the chosen year and
+terms must not overlap. Saved dates determine the current term; holidays retain
+the most recently started term. Reports and fee statements use the selected
+year’s saved schedule. Changes do not move or recalculate existing marks,
+fees, or payments.
+
+Existing databases require the verified backup, anonymized rehearsal and
+explicit migration workflow in [PHASE2.md](PHASE2.md) for migration
+`0006_academic_calendars`.
+
 ## Configuration
 
 - `ENV`: `DEV` or `PROD`
@@ -96,3 +133,5 @@ https://github.com/Natiri-Spencer/CBE-Reports-Frontend.git.
 Local databases, learner exports, generated reports, PDFs, and original learner
 lists are deliberately excluded from Git. Tests use anonymized data from
 `tests/fixtures`.
+
+Detailed coverage and commands are in [TESTING.md](TESTING.md).

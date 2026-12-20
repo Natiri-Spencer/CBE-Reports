@@ -2,9 +2,10 @@ from app.core.privacy import stream_pdf
 import io
 import csv
 from fastapi import APIRouter, Depends, HTTPException, Query
-from typing import List
+from typing import List, Literal
 from fastapi.responses import StreamingResponse, Response
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 from reportlab.lib.pagesizes import A4
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle
 from reportlab.lib import colors
@@ -25,7 +26,7 @@ def serialize_mark(record: Marks):
 
 
 def mark_query(db, academic_year=None, term=None, class_name=None):
-    current_year, current_term = current_academic_period()
+    current_year, current_term = current_academic_period(db=db)
     term = current_term if term is None else term
     academic_year = (0 if term == 0 else current_year) if academic_year is None else academic_year
     if not ((academic_year == 0 and term == 0) or (2000 <= academic_year <= 2200 and 1 <= term <= 3)):
@@ -39,8 +40,11 @@ def mark_query(db, academic_year=None, term=None, class_name=None):
 @router.get("", response_model=Page[MarkRecord], operation_id="list_marks")
 def list_marks(academic_year: int | None = None, term: int | None = None, class_name: str | None = None,
                limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
+               grade: Literal["7", "8", "9"] | None = None,
                db: Session = Depends(get_db), _user=Depends(get_current_user)):
     query = mark_query(db, academic_year, term, class_name)
+    if grade is not None:
+        query = query.filter(func.lower(func.trim(Marks.class_name)).in_([grade, f"grade {grade}", f"grade{grade}"]))
     return {"items": query.order_by(Marks.class_name, Marks.rank, Marks.id).offset(offset).limit(limit).all(),
             "total": query.count(), "limit": limit, "offset": offset}
 
@@ -74,8 +78,13 @@ def submit_marks(data: MarksSubmission, idempotency_key: IdempotencyKey,
         db.flush()
         for class_name, year, term in periods:
             ranked = mark_query(db, year, term, class_name).order_by(Marks.total.desc(), Marks.name, Marks.learner_id).all()
-            for rank, record in enumerate(ranked, start=1):
-                record.rank = rank
+            previous_total = None
+            shared_rank = 0
+            for position, record in enumerate(ranked, start=1):
+                if record.total != previous_total:
+                    shared_rank = position
+                record.rank = shared_rank
+                previous_total = record.total
         db.flush()
         return {"message": "Marks saved successfully", "results": [serialize_mark(record) for record in submitted]}
     return execute_once(db, teacher.id, "marks:submit", idempotency_key, data.model_dump(mode="json"), save)
@@ -146,88 +155,41 @@ def export_marks(academic_year: int | None = None, term: int | None = None, clas
             responses={200: {"content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}}})
 def export_marks_pdf(academic_year: int | None = None, term: int | None = None, class_name: str | None = None,
                      db: Session = Depends(get_db), _user=Depends(get_current_user)):
+    from reportlab.lib.pagesizes import landscape
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.platypus import Paragraph, Spacer
+    from xml.sax.saxutils import escape
+
     students = mark_query(db, academic_year, term, class_name).order_by(Marks.class_name, Marks.rank, Marks.id).all()
-    filename = "marks_export.pdf"
+    year, selected_term = current_academic_period(db=db)
+    selected_term = selected_term if term is None else term
+    year = (0 if selected_term == 0 else year) if academic_year is None else academic_year
     buffer = io.BytesIO()
-
-    doc = SimpleDocTemplate(buffer, pagesize=A4)
-    elements = []
-
-    # Table header
-    data = [["Rank", "Name",
-             "Mathematics", "Math Comment",
-             "Pretechnical", "Pretechnical Comment",
-             "CRE", "CRE Comment",
-             "Agriculture", "Agriculture Comment",
-             "Integrated Science", "Science Comment",
-             "Social Studies", "Social Studies Comment",
-             "English", "English Comment",
-             "Kiswahili", "Kiswahili Comment",
-             "Creative Arts", "Creative Arts Comment",
-             "Total", "Average", "Status"]]
-
-    # Compute totals/averages
-    student_results = []
-    all_totals, all_averages = [], []
+    doc = SimpleDocTemplate(buffer, pagesize=landscape(A4), leftMargin=24, rightMargin=24, topMargin=24, bottomMargin=24)
+    text = ParagraphStyle("cell", fontName="Helvetica", fontSize=7, leading=9)
+    heading = ParagraphStyle("heading", fontName="Helvetica-Bold", fontSize=14, leading=18)
+    subjects = [("Mathematics", "mathematics"), ("Pretechnical", "pretechnical"), ("CRE", "cre"),
+                ("Agriculture", "agriculture"), ("Integrated Science", "integrated_science"),
+                ("Social Studies", "social_studies"), ("English", "english"), ("Kiswahili", "kiswahili"),
+                ("Creative Arts", "creative_arts")]
+    cell = lambda value: Paragraph(escape(str(value)), text)
+    data = [[cell(label) for label in ["Rank", "Learner / Class", *[label for label, _ in subjects], "Total", "Average", "Status"]]]
     for student in students:
-        scores = [
-            student.mathematics, student.pretechnical, student.cre,
-            student.agriculture, student.integrated_science,
-            student.social_studies, student.english,
-            student.kiswahili, student.creative_arts
-        ]
+        scores = [getattr(student, field) for _, field in subjects]
         total = sum(scores)
-        average = round(total / len(scores), 2)
-        status = grade_comment(average)
-        student_results.append((student, total, average, status))
-        all_totals.append(total)
-        all_averages.append(average)
-
-    # Sort by total descending
-    student_results.sort(key=lambda x: x[1], reverse=True)
-
-    # Build rows with rank
-    for rank, (student, total, average, status) in enumerate(student_results, start=1):
-        row = [
-            student.rank, student.name,
-            student.mathematics, grade_comment(student.mathematics),
-            student.pretechnical, grade_comment(student.pretechnical),
-            student.cre, grade_comment(student.cre),
-            student.agriculture, grade_comment(student.agriculture),
-            student.integrated_science, grade_comment(student.integrated_science),
-            student.social_studies, grade_comment(student.social_studies),
-            student.english, grade_comment(student.english),
-            student.kiswahili, grade_comment(student.kiswahili),
-            student.creative_arts, grade_comment(student.creative_arts),
-            total, f"{average:.2f}", status
-        ]
-        data.append(row)
-
-    # Add class summary row
-    if all_totals and all_averages:
-        class_avg = sum(all_averages) / len(all_averages)
-        highest = max(all_totals)
-        lowest = min(all_totals)
-        summary_row = [
-            "CLASS SUMMARY", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
-            f"Highest: {highest}", f"Class Avg: {class_avg:.2f}", f"Lowest: {lowest}"
-        ]
-        data.append(summary_row)
-
-    # Style table
-    table = Table(data, repeatRows=1)
-    table.setStyle(TableStyle([
-        ("BACKGROUND", (0,0), (-1,0), colors.grey),
-        ("TEXTCOLOR", (0,0), (-1,0), colors.whitesmoke),
-        ("ALIGN", (0,0), (-1,-1), "CENTER"),
-        ("FONTNAME", (0,0), (-1,0), "Helvetica-Bold"),
-        ("BOTTOMPADDING", (0,0), (-1,0), 12),
-        ("GRID", (0,0), (-1,-1), 0.5, colors.black),
-        ("BACKGROUND", (0,-1), (-1,-1), colors.lightgrey),
-        ("FONTNAME", (0,-1), (-1,-1), "Helvetica-Bold"),
-    ]))
-
-    elements.append(table)
+        average = round(total / 9, 2)
+        row = [cell(student.rank), Paragraph(escape(student.name) + "<br/>Class " + escape(student.class_name), text)]
+        row += [Paragraph(f"{value:g}<br/>{grade_comment(value)}", text) for value in scores]
+        data.append(row + [cell(f"{total:g}"), cell(f"{average:.2f}"), cell(grade_comment(average))])
+    table = Table(data, colWidths=[30, 90] + [52] * 12, repeatRows=1)
+    table.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), .4, colors.grey),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+    elements = [Paragraph("Marks Report", heading), cell(f"Academic year {year} - Term {selected_term}"), Spacer(1, 10), table, Spacer(1, 10)]
+    if students:
+        totals = [student.total for student in students]
+        average = sum(student.average for student in students) / len(students)
+        elements.append(cell(f"CLASS SUMMARY - Highest: {max(totals):g} - Lowest: {min(totals):g} - Class Avg: {average:.2f}"))
+    else:
+        elements.append(cell("No marks for this period."))
     doc.build(elements)
-
-    return stream_pdf(buffer, filename)
+    return stream_pdf(buffer, "marks_export.pdf")

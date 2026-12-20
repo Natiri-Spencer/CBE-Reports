@@ -1,6 +1,6 @@
 # app/models/fee.py
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Float, Date, DateTime, Boolean, ForeignKey, Text
+from sqlalchemy import Column, Integer, String, Float, Date, DateTime, Boolean, ForeignKey, Text, JSON, text
 from app.core.database import Base
 
 class Fee(Base):
@@ -29,11 +29,20 @@ class Fee(Base):
     # School fees — flexible, no fixed default
     school_required = Column(Float, nullable=False)
     school_fee = Column(Float, default=0.0, nullable=False)
+    custom_charges = Column(JSON, nullable=False, default=dict, server_default=text("'{}'"))
+    custom_paid = Column(JSON, nullable=False, default=dict, server_default=text("'{}'"))
 
     # Totals (auto-calculated in backend logic)
     total_required = Column(Float, default=0.0, nullable=False)
     total_paid = Column(Float, default=0.0, nullable=False)
     total_balance = Column(Float, default=0.0, nullable=False)
+
+
+class FeeCategory(Base):
+    __tablename__ = "fee_categories"
+    code = Column(String(32), primary_key=True)
+    label = Column(String(40), nullable=False)
+    active = Column(Boolean, nullable=False, default=True)
 
 
 class FeePayment(Base):

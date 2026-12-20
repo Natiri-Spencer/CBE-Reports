@@ -5,7 +5,7 @@ from alembic import context
 from sqlalchemy import create_engine, pool
 
 from app.core.database import Base, SQLALCHEMY_DATABASE_URL
-from app.models import user, fee, marks, admin_activity, learner, request_receipt, security  # register all tables
+from app.models import user, fee, marks, admin_activity, learner, request_receipt, security, academic_calendar  # register all tables
 
 config = context.config
 if config.config_file_name:

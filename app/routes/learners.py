@@ -1,10 +1,11 @@
 from datetime import datetime, timezone
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 
 from app.core.auth import get_current_user
 from app.core.database import get_db
@@ -46,6 +47,7 @@ def list_learners(
     offset: Annotated[int, Query(ge=0)] = 0,
     search: Annotated[str | None, Query(max_length=255)] = None,
     class_name: str | None = None,
+    grade: Literal["7", "8", "9"] | None = None,
     db: Session = Depends(get_db),
     _user=Depends(get_current_user),
 ):
@@ -55,6 +57,8 @@ def list_learners(
         query = query.filter(Learner.name.icontains(search.strip(), autoescape=True))
     if class_name:
         query = query.filter(Learner.class_name == class_name)
+    if grade is not None:
+        query = query.filter(func.lower(func.trim(Learner.class_name)).in_([grade, f"grade {grade}", f"grade{grade}"]))
     total = query.count()
     return {"items": query.order_by(Learner.name, Learner.id).offset(offset).limit(limit).all(),
             "total": total, "limit": limit, "offset": offset}

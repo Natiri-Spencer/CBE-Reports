@@ -26,8 +26,15 @@ TERM_SCHEDULE = [
 ]
 
 
-def current_academic_period(on_date: date | None = None) -> tuple[int, int]:
+def current_academic_period(on_date: date | None = None, db=None) -> tuple[int, int]:
     on_date = on_date or date.today()
+    if db is not None:
+        from app.models.academic_calendar import AcademicCalendarYear
+        calendar = db.get(AcademicCalendarYear, on_date.year)
+        if calendar:
+            # During holidays retain the most recent term; before opening use Term 1.
+            started = [term for term in calendar.terms if term["start_date"] <= on_date.isoformat()]
+            return on_date.year, started[-1]["term"] if started else 1
     if on_date.month <= 4:
         term = 1
     elif on_date.month <= 8:

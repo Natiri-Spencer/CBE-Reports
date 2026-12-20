@@ -11,7 +11,8 @@ from app.models.fee import Fee
 from app.models.marks import Marks
 from app.models.user import User
 from app.models.learner import Learner
-from app.utils.academic_calendar import TERM_SCHEDULE, current_academic_period
+from app.utils.academic_calendar import current_academic_period
+from app.services.academic_calendar import term_schedule
 
 router = APIRouter()
 
@@ -62,7 +63,7 @@ class AdminDashboard(BaseModel):
 
 @router.get("/dashboard", response_model=AdminDashboard, operation_id="get_admin_dashboard")
 def admin_dashboard(db: Session = Depends(get_db), _admin=Depends(admin_only)):
-    academic_year, term = current_academic_period()
+    academic_year, term = current_academic_period(db=db)
 
     student_count = db.query(func.count(Learner.id)).scalar() or 0
     teacher_count = db.query(func.count(User.id)).filter(User.role == "teacher").scalar() or 0
@@ -84,15 +85,14 @@ def admin_dashboard(db: Session = Depends(get_db), _admin=Depends(admin_only)):
     if teacher_count == 0:
         reminders.append({"id": "teachers", "title": "Add teacher accounts", "detail": "Create teacher sign-ins so staff can enter marks."})
     if student_count == 0:
-        reminders.append({"id": "students", "title": "Add learner records", "detail": "Learners appear as marks or fee records are entered."})
+        reminders.append({"id": "students", "title": "Add learner records", "detail": "Register Grade 7, 8 and 9 learners on the Students page."})
     if marks_count == 0:
         reminders.append({"id": "marks", "title": "Enter marks", "detail": "No marks have been recorded yet."})
     if fee_count == 0:
         reminders.append({"id": "fees", "title": "Set up this term's fees", "detail": "No fee records exist for the current term."})
-    reminders.append({"id": "academic_setup", "title": "Configure classes and subjects", "detail": "Academic setup is not available yet and is planned for a later screen."})
 
     activities = db.query(AdminActivity).order_by(AdminActivity.created_at.desc(), AdminActivity.id.desc()).limit(8).all()
-    term_info = next(item for item in TERM_SCHEDULE if item["term"] == term)
+    term_info = next(item for item in term_schedule(db, academic_year) if item["term"] == term)
 
     return {
         "academic_period": {"academic_year": academic_year, **term_info},

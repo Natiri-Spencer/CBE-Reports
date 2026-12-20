@@ -28,6 +28,7 @@ from app.models.fee import Fee, FeePayment
 from app.models.request_receipt import RequestReceipt
 from app.models.admin_activity import AdminActivity
 from app.models.api import Scores
+from app.models.academic_calendar import AcademicCalendarYear
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -66,7 +67,7 @@ class ApiTests(unittest.TestCase):
 
     def setUp(self):
         with self.Session() as db:
-            for model in (RefreshToken, AuthSession, LoginAttempt, RequestReceipt, FeePayment, AdminActivity, Fee, Marks, Learner, User):
+            for model in (AcademicCalendarYear, RefreshToken, AuthSession, LoginAttempt, RequestReceipt, FeePayment, AdminActivity, Fee, Marks, Learner, User):
                 db.query(model).delete()
             db.commit()
 
@@ -264,6 +265,33 @@ class ApiTests(unittest.TestCase):
         self.assertIsNone(fee_only["marks"])
         self.assertIsNone(mark_only["fees"])
         self.assertEqual(mark_only["marks"]["class_name"], "8")
+
+
+    def test_academics_grade_filter_covers_aliases_before_pagination_and_isolates_periods(self):
+        admin, teacher = self.admin_token(), self.teacher_token()
+        expected = set()
+        for index, grade in enumerate(("7", "Grade 7", "GRADE7", "8", "9")):
+            learner = self.learner(admin, f"Academic Learner {index}", grade)
+            response = self.submit(teacher, [mark_payload(learner, class_name=grade, mathematics=0)])
+            self.assertEqual(response.status_code, 200, response.text)
+            if index < 3:
+                expected.add(learner)
+        learner = self.learner(admin, "Other period", "7")
+        self.assertEqual(self.submit(teacher, [mark_payload(learner, term=2)]).status_code, 200)
+        self.assertEqual(self.submit(teacher, [mark_payload(learner, academic_year=2027)]).status_code, 200)
+        url = "/marks?grade=7&academic_year=2026&term=3&limit=2"
+        first = self.client.get(url, headers=headers(admin))
+        self.assertEqual(first.status_code, 200)
+        first = first.json()
+        second = self.client.get(url + "&offset=2", headers=headers(admin)).json()
+        self.assertEqual(first["total"], 3)
+        self.assertEqual(second["total"], 3)
+        self.assertEqual(len(first["items"]), 2)
+        self.assertEqual(len(second["items"]), 1)
+        self.assertEqual({row["learner_id"] for row in first["items"] + second["items"]}, expected)
+        self.assertTrue(all(row["mathematics"] == 0 for row in first["items"] + second["items"]))
+        self.assertEqual(self.client.get("/marks?grade=10", headers=headers(admin)).status_code, 422)
+        self.assertEqual(self.client.get(url).status_code, 401)
 
 
 if __name__ == "__main__":

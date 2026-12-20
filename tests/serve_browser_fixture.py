@@ -1,11 +1,12 @@
 import os as _os
 import secrets as _secrets
 _os.environ.setdefault("JWT_SECRET_KEY", _secrets.token_urlsafe(48))
-"""Serve an isolated synthetic school for manual browser verification only."""
+"""Serve an isolated synthetic school for automated tests and manual verification."""
 import os
 from pathlib import Path
 import sys
 from tempfile import mkdtemp
+from cryptography.fernet import Fernet
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -13,7 +14,8 @@ sys.path.insert(0, str(ROOT))
 DIRECTORY = Path(mkdtemp(prefix="browser-fixture-", dir=ROOT / ".local"))
 os.environ.update(DATABASE_URL="sqlite:///" + (DIRECTORY / "school.sqlite3").as_posix(),
                   ENV="DEV", JWT_SECRET_KEY=_secrets.token_urlsafe(48),
-                  BACKUP_DIRECTORY=str(DIRECTORY / "backups"), CORS_ORIGINS="http://127.0.0.1:3001,http://localhost:3001")
+                  BACKUP_DIRECTORY=str(DIRECTORY / "backups"), BACKUP_ENCRYPTION_KEY=Fernet.generate_key().decode(),
+                  CORS_ORIGINS=os.getenv("BROWSER_FIXTURE_ORIGINS", "http://127.0.0.1:3001,http://localhost:3001"))
 
 from app.core.database import init_db, SessionLocal
 from app.core.passwords import hash_password
@@ -37,5 +39,5 @@ with SessionLocal() as db:
 if __name__ == "__main__":
     import uvicorn
     print("Synthetic browser fixture only; real school database is not in use.")
-    print(f"Fixture directory: {DIRECTORY}")
-    uvicorn.run(app, host="127.0.0.1", port=8765, access_log=False, proxy_headers=False)
+
+    uvicorn.run(app, host="127.0.0.1", port=int(os.getenv("BROWSER_FIXTURE_PORT", "8765")), access_log=False, proxy_headers=False)

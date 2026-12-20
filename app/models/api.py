@@ -15,15 +15,15 @@ class Page(BaseModel, Generic[T]):
 
 class Scores(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False, str_strip_whitespace=True, from_attributes=True)
-    mathematics: float = Field(ge=0, le=100)
-    pretechnical: float = Field(ge=0, le=100)
-    cre: float = Field(ge=0, le=100)
-    agriculture: float = Field(ge=0, le=100)
-    integrated_science: float = Field(ge=0, le=100)
-    social_studies: float = Field(ge=0, le=100)
-    english: float = Field(ge=0, le=100)
-    kiswahili: float = Field(ge=0, le=100)
-    creative_arts: float = Field(ge=0, le=100)
+    mathematics: float = Field(ge=0, le=100, strict=True)
+    pretechnical: float = Field(ge=0, le=100, strict=True)
+    cre: float = Field(ge=0, le=100, strict=True)
+    agriculture: float = Field(ge=0, le=100, strict=True)
+    integrated_science: float = Field(ge=0, le=100, strict=True)
+    social_studies: float = Field(ge=0, le=100, strict=True)
+    english: float = Field(ge=0, le=100, strict=True)
+    kiswahili: float = Field(ge=0, le=100, strict=True)
+    creative_arts: float = Field(ge=0, le=100, strict=True)
 
 
 class StudentMarks(Scores):

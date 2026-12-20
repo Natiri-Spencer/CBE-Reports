@@ -11,6 +11,14 @@
             "title": "Current Term",
             "type": "integer"
           },
+          "is_saved": {
+            "title": "Is Saved",
+            "type": "boolean"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
           "terms": {
             "items": {
               "$ref": "#/components/schemas/TermInfo"
@@ -22,7 +30,9 @@
         "required": [
           "academic_year",
           "current_term",
-          "terms"
+          "terms",
+          "revision",
+          "is_saved"
         ],
         "title": "AcademicCalendar",
         "type": "object"
@@ -252,6 +262,137 @@
         "title": "Body_login",
         "type": "object"
       },
+      "CalendarSave": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "terms": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarTerm"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "title": "Terms",
+            "type": "array"
+          }
+        },
+        "required": [
+          "revision",
+          "terms"
+        ],
+        "title": "CalendarSave",
+        "type": "object"
+      },
+      "CalendarTerm": {
+        "additionalProperties": false,
+        "properties": {
+          "end_date": {
+            "format": "date",
+            "title": "End Date",
+            "type": "string"
+          },
+          "holiday_after": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Holiday After",
+            "type": "string"
+          },
+          "holiday_after_weeks": {
+            "maximum": 16.0,
+            "minimum": 0.0,
+            "title": "Holiday After Weeks",
+            "type": "integer"
+          },
+          "instruction_weeks": {
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Instruction Weeks",
+            "type": "integer"
+          },
+          "start_date": {
+            "format": "date",
+            "title": "Start Date",
+            "type": "string"
+          },
+          "term": {
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Term",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "term",
+          "start_date",
+          "end_date",
+          "instruction_weeks",
+          "holiday_after_weeks",
+          "holiday_after"
+        ],
+        "title": "CalendarTerm",
+        "type": "object"
+      },
+      "CategoryName": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "maxLength": 40,
+            "minLength": 1,
+            "pattern": "^[^\\r\\n\\t]+$",
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "CategoryName",
+        "type": "object"
+      },
+      "CategoryStatus": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "active"
+        ],
+        "title": "CategoryStatus",
+        "type": "object"
+      },
+      "CategoryView": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 40,
+            "minLength": 1,
+            "pattern": "^[^\\r\\n\\t]+$",
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "active",
+          "label",
+          "code"
+        ],
+        "title": "CategoryView",
+        "type": "object"
+      },
       "CurrentFeeSummary": {
         "properties": {
           "academic_year": {
@@ -385,6 +526,14 @@
             "title": "Academic Year",
             "type": "integer"
           },
+          "custom_charges": {
+            "additionalProperties": {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            "title": "Custom Charges",
+            "type": "object"
+          },
           "grade": {
             "maxLength": 50,
             "minLength": 1,
@@ -511,6 +660,21 @@
             "minimum": 0.0,
             "title": "Academic Year",
             "type": "integer"
+          },
+          "custom_charges": {
+            "additionalProperties": {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            "title": "Custom Charges",
+            "type": "object"
+          },
+          "custom_paid": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Custom Paid",
+            "type": "object"
           },
           "grade": {
             "maxLength": 50,
@@ -683,6 +847,46 @@
           "average_class_score"
         ],
         "title": "GradeSummary",
+        "type": "object"
+      },
+      "GradeTermFee": {
+        "additionalProperties": false,
+        "properties": {
+          "academic_year": {
+            "maximum": 2200.0,
+            "minimum": 2000.0,
+            "title": "Academic Year",
+            "type": "integer"
+          },
+          "grade": {
+            "enum": [
+              "7",
+              "8",
+              "9"
+            ],
+            "title": "Grade",
+            "type": "string"
+          },
+          "term": {
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Term",
+            "type": "integer"
+          },
+          "total_cents": {
+            "maximum": 999999999999.0,
+            "minimum": 0.0,
+            "title": "Total Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "grade",
+          "academic_year",
+          "term",
+          "total_cents"
+        ],
+        "title": "GradeTermFee",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -1138,13 +1342,9 @@
             "type": "number"
           },
           "category": {
-            "enum": [
-              "pta",
-              "remedials",
-              "welfare",
-              "lunch",
-              "school"
-            ],
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[a-z0-9]+$",
             "title": "Category",
             "type": "string"
           },
@@ -1474,6 +1674,18 @@
       },
       "TermInfo": {
         "properties": {
+          "end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
           "holiday_after": {
             "title": "Holiday After",
             "type": "string"
@@ -1489,6 +1701,18 @@
           "months": {
             "title": "Months",
             "type": "string"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
           },
           "term": {
             "title": "Term",
@@ -2048,6 +2272,27 @@
               ],
               "title": "Term"
             }
+          },
+          {
+            "in": "query",
+            "name": "grade",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "7",
+                    "8",
+                    "9"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Grade"
+            }
           }
         ],
         "responses": {
@@ -2148,12 +2393,141 @@
     "/fees/calendar": {
       "get": {
         "operationId": "get_academic_calendar",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "academic_year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2200,
+                  "minimum": 2000,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Academic Year"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AcademicCalendar"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Academic Calendar",
+        "tags": [
+          "Fees"
+        ]
+      }
+    },
+    "/fees/calendar/{academic_year}": {
+      "put": {
+        "operationId": "save_academic_calendar",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "academic_year",
+            "required": true,
+            "schema": {
+              "title": "Academic Year",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcademicCalendar"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Save Academic Calendar",
+        "tags": [
+          "Fees"
+        ]
+      }
+    },
+    "/fees/categories": {
+      "get": {
+        "operationId": "list_fee_categories",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryView"
+                  },
+                  "title": "Response List Fee Categories",
+                  "type": "array"
                 }
               }
             },
@@ -2165,7 +2539,134 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Academic Calendar",
+        "summary": "List Fee Categories",
+        "tags": [
+          "Fees"
+        ]
+      },
+      "post": {
+        "operationId": "add_fee_category",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Add Fee Category",
+        "tags": [
+          "Fees"
+        ]
+      }
+    },
+    "/fees/categories/{code}": {
+      "put": {
+        "operationId": "set_fee_category_status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryStatus"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Set Fee Category Status",
         "tags": [
           "Fees"
         ]
@@ -2249,6 +2750,70 @@
           }
         ],
         "summary": "List Fees By Category",
+        "tags": [
+          "Fees"
+        ]
+      }
+    },
+    "/fees/grade-term": {
+      "post": {
+        "operationId": "apply_grade_term_fee",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GradeTermFee"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FeeRecord"
+                  },
+                  "title": "Response Apply Grade Term Fee",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Apply Grade Term Fee",
         "tags": [
           "Fees"
         ]
@@ -2976,6 +3541,27 @@
               ],
               "title": "Class Name"
             }
+          },
+          {
+            "in": "query",
+            "name": "grade",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "7",
+                    "8",
+                    "9"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Grade"
+            }
           }
         ],
         "responses": {
@@ -3190,6 +3776,27 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "grade",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "7",
+                    "8",
+                    "9"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Grade"
             }
           }
         ],

@@ -40,7 +40,10 @@ def inventory(connection):
 
 def anonymize(connection):
     tables = inventory(connection)
-    allowed = {"marks", "fees", "users", "fee_payments", "admin_activity", "alembic_version", "learners", "request_receipts", "auth_sessions", "refresh_tokens", "login_attempts"}
+    allowed = {"marks", "fees", "users", "fee_payments", "admin_activity", "alembic_version", "learners", "request_receipts", "auth_sessions", "refresh_tokens", "login_attempts", "academic_calendars", "fee_categories"}
+    if "fee_categories" in tables:
+        for index, (code,) in enumerate(connection.execute("SELECT code FROM fee_categories ORDER BY code")):
+            connection.execute("UPDATE fee_categories SET label=? WHERE code=?", (f"Fee category {index + 1}", code))
     if set(tables) - allowed:
         raise RuntimeError("Unknown tables require an explicit anonymization rule")
     names = set()
@@ -54,6 +57,12 @@ def anonymize(connection):
             for row_id, name in connection.execute(f"SELECT id, {field} FROM {table}").fetchall():
                 replacement = mapping.get(name.strip(), name) if name is not None else None
                 connection.execute(f"UPDATE {table} SET {field}=? WHERE id=?", (replacement, row_id))
+    if "academic_calendars" in tables:
+        for year, payload in connection.execute("SELECT academic_year, terms FROM academic_calendars").fetchall():
+            terms = json.loads(payload)
+            for term in terms:
+                term["holiday_after"] = "School holiday"
+            connection.execute("UPDATE academic_calendars SET terms=? WHERE academic_year=?", (json.dumps(terms), year))
     if "users" in tables:
         connection.execute("UPDATE users SET username='test-user-' || id, hashed_password='!disabled-for-migration-rehearsal!'")
     if "auth_sessions" in tables:

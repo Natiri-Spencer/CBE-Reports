@@ -230,7 +230,11 @@ class SecurityTests(unittest.TestCase):
         with self.engine.begin() as c:
             c.exec_driver_sql('CREATE TABLE IF NOT EXISTS alembic_version (version_num VARCHAR(32) NOT NULL)')
             c.exec_driver_sql('DELETE FROM alembic_version')
-            c.exec_driver_sql("INSERT INTO alembic_version VALUES ('0005_security')")
+            from alembic.config import Config
+            from alembic.script import ScriptDirectory
+            from pathlib import Path
+            head = ScriptDirectory.from_config(Config(str(Path(__file__).resolve().parents[1] / 'alembic.ini'))).get_current_head()
+            c.exec_driver_sql("INSERT INTO alembic_version VALUES (?)", (head,))
         with patch('app.main.backup_is_current',return_value=False):
             self.assertEqual(self.client.get('/ready').status_code,503)
         with patch('app.main.backup_is_current',return_value=True):

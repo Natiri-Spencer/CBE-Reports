@@ -127,3 +127,29 @@ class ConcurrentMutationTests(unittest.TestCase):
             self.assertEqual(db.query(Marks).count(), 1)
             self.assertEqual(db.query(RequestReceipt).count(), 1)
             self.assertEqual(db.query(Marks).one().status, "BE2")
+
+    def test_concurrent_tied_submissions_share_rank_without_losing_rows(self):
+        token = self.token("teacher")
+        body = lambda index: {"students": [{"learner_id": self.learner_ids[index], "class_name": "7", "academic_year": 2026, "term": 3,
+                                             **{field: 80 for field in Scores.model_fields}}]}
+        self.concurrent(lambda index: self.client.post("/marks/submit",
+            headers={"Authorization": f"Bearer {token}", "Idempotency-Key": f"tied-{index}"}, json=body(index)))
+        with self.Session() as db:
+            rows = db.query(Marks).all()
+            self.assertEqual(len(rows), 6)
+            self.assertEqual([row.rank for row in rows], [1] * 6)
+            self.assertEqual([row.total for row in rows], [720] * 6)
+
+    def test_concurrent_edits_with_distinct_request_keys_keep_one_mark_identity(self):
+        token = self.token("teacher")
+        self.concurrent(lambda index: self.client.post("/marks/submit",
+            headers={"Authorization": f"Bearer {token}", "Idempotency-Key": f"edit-{index}"},
+            json={"students": [{"learner_id": self.learner_ids[0], "class_name": "7", "academic_year": 2026, "term": 3,
+                                 **{field: 60 + index for field in Scores.model_fields}}]}))
+        with self.Session() as db:
+            self.assertEqual(db.query(Marks).count(), 1)
+            row = db.query(Marks).one()
+            self.assertIn(row.average, [60, 61, 62, 63, 64, 65])
+            self.assertEqual(row.total, row.average * 9)
+            self.assertEqual(row.rank, 1)
+            self.assertEqual(db.query(RequestReceipt).count(), 6)
