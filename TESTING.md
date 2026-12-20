@@ -30,4 +30,4 @@ The sibling frontend's `TESTING.md` documents mocked component tests and Playwri
 
 Backend CI runs the whole unittest discovery suite and checks the generated OpenAPI contract. Keep the backend fixture changes available on GitHub before publishing the corresponding frontend browser-CI change, because the frontend job checks out both repositories.
 
-Verified locally: all 56 backend tests passed, and the OpenAPI contract check passed. The real school database was compared with its verified baseline; all rows remain unchanged.
+Latest local verification: all 67 backend tests and the OpenAPI contract check passed. This includes grade-filtered marks before pagination, period isolation, preservation of zero scores, and finance exports without academic columns. Tests use synthetic databases. The earlier school-database comparison and restore evidence are documented separately in PHASE2.md and PHASE3.md.

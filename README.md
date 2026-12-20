@@ -59,7 +59,9 @@ fees, or payments.
 
 Existing databases require the verified backup, anonymized rehearsal and
 explicit migration workflow in [PHASE2.md](PHASE2.md) for migration
-`0006_academic_calendars`.
+`0006_academic_calendars` and `0007_fee_categories`. This release includes both
+migrations from the calendar and configurable-category work. Page separation
+and the optional marks grade filter add no further schema changes.
 
 ## Configuration
 
